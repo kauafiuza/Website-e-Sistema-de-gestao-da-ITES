@@ -1,0 +1,150 @@
+﻿Etapa 1: modelagem
+Coleção "demandas" criada com validador e índices:
+  - _id_
+  - ux_demandas_codigo
+  - ix_demandas_situacao_data
+  - ix_demandas_solicitante_data
+  - ix_demandas_organizacao_situacao
+  - tx_demandas_busca
+
+Etapa 2: carga de dados fictícios
+Documentos inseridos em demandas: 30
+Total na coleção: 30
+
+Etapa 3: operações CRUD
+
+=== CREATE 1: insertOne - nova demanda com solicitante e organização embutidos ===
+  [ok] documento ITES-00000031 inserido
+  [ok] coleção passou a ter 31 demandas
+
+=== CREATE 2: validador rejeita descrição curta (CHECK length >= 10) ===
+  [ok] descrição de 5 caracteres recusada -> Document failed validation
+
+=== CREATE 3: índice único rejeita código duplicado (UNIQUE demands.code) ===
+  [ok] código repetido recusado -> E11000 duplicate key error collection: ites_nosql.demandas index: ux_demandas_co
+
+=== READ 1: findOne por código - demanda completa sem JOIN ===
+{
+  codigo: 'ITES-00000002',
+  solicitante: 'Marcos Vinícius Souza',
+  organizacao: 'Grupo Mãos da Baía',
+  situacao: 'Aceita para atendimento',
+  eventos: 1
+}
+  [ok] histórico de decisões veio embutido
+
+=== READ 2: fila de triagem - pendentes, mais recentes primeiro (A1) ===
+  ITES-00000031 | comercialização | HIGH
+  ITES-00000025 | formação | MEDIUM
+  ITES-00000019 | parceria | MEDIUM
+  ITES-00000013 | apoio administrativo | MEDIUM
+  ITES-00000007 | comercialização | MEDIUM
+
+=== READ 3: urgência alta ainda não encerrada (A2) ===
+  ITES-00000002 | Aceita para atendimento
+  ITES-00000008 | Aceita para atendimento
+  ITES-00000014 | Aceita para atendimento
+  ITES-00000020 | Aceita para atendimento
+  ITES-00000026 | Aceita para atendimento
+  ITES-00000031 | Pendente
+  [ok] 6 demandas de urgência alta em aberto
+
+=== READ 4: sem organização ou condição "outros" (A4) ===
+  [ok] 10 demandas exigem atenção na triagem
+
+=== READ 5: busca textual (índice text, português) ===
+  ITES-00000010 | Formação em precificação justa dos produtos vendidos na feira do bairro.
+  ITES-00000031 | Apoio para montar um ponto de venda coletiva de peças de costura na feira do bairro.
+  ITES-00000002 | Apoio para participar de feiras e eventos de comercialização em Niterói.
+  [ok] busca por "feira venda" retornou resultados
+
+=== READ 6: filtro em subdocumento - organizações de artesanato ===
+  [ok] 7 demandas de organizações do setor artesanato
+
+=== UPDATE 1: updateOne ($set) - observação de revisão ===
+  [ok] campo notas_revisao adicionado
+
+=== UPDATE 2: transição inválida recusada (Pendente -> Concluída) ===
+  [ok] salto de etapa bloqueado -> transição de demanda inválida: Pendente -> Concluída
+
+=== UPDATE 3: fluxo válido - aceitar, iniciar e concluir ($set + $push) ===
+  [ok] conclusão sem nota recusada -> nota de conclusão obrigatória
+  [ok] situação Concluída com 3 eventos no histórico
+  Pendente -> Aceita para atendimento | Demanda alinhada às linhas de atuação da ITES.
+  Aceita para atendimento -> Em atendimento | Equipe definida e atendimento iniciado.
+  Em atendimento -> Concluída | Ações previstas realizadas.
+
+=== UPDATE 4: updateMany - elevar urgência das pendentes de agricultura e artesanato ===
+  [ok] 2 documento(s) atualizado(s) em lote
+  [ok] valores originais restaurados (bulkWrite)
+
+=== UPDATE 5: operador posicional - corrigir nome do responsável em um evento ===
+  [ok] elemento do array historico alterado pelo operador $
+
+=== DELETE 1: deleteOne - remover a demanda de teste ===
+  [ok] demanda ITES-00000031 excluída
+
+=== DELETE 2: código inexistente ===
+  [ok] deletedCount = 0
+  [ok] coleção voltou às 30 demandas da carga inicial
+
+CRUD concluído sem falhas.
+
+Etapa 4: consultas e agregações
+
+=== Indicador: demandas por situação ===
+  {"total":5,"situacao":"Aceita para atendimento"}
+  {"total":5,"situacao":"Cancelada"}
+  {"total":5,"situacao":"Concluída"}
+  {"total":5,"situacao":"Em atendimento"}
+  {"total":5,"situacao":"Pendente"}
+  {"total":5,"situacao":"Recusada"}
+  (6 linha(s))
+
+=== B1 - Em andamento por organização e situação (exclui recusadas e canceladas) ===
+  {"total":1,"organizacao":"Associação Artes da Região","situacao":"Aceita para atendimento"}
+  {"total":1,"organizacao":"Associação Ecos da Serra","situacao":"Pendente"}
+  {"total":1,"organizacao":"Associação Feira Popular","situacao":"Pendente"}
+  {"total":1,"organizacao":"Associação Maré Viva","situacao":"Em atendimento"}
+  {"total":1,"organizacao":"Coletivo Cultura em Rede","situacao":"Aceita para atendimento"}
+  {"total":1,"organizacao":"Coletivo Raízes do Morro","situacao":"Pendente"}
+  {"total":1,"organizacao":"Cooperativa Sementes de Itaipu","situacao":"Pendente"}
+  {"total":1,"organizacao":"Cooperativa de Reciclagem Horizonte","situacao":"Concluída"}
+  {"total":1,"organizacao":"Grupo Cerâmica da Costa","situacao":"Concluída"}
+  {"total":1,"organizacao":"Grupo Mãos da Baía","situacao":"Aceita para atendimento"}
+  (10 linha(s))
+
+=== B2 - Decisões (aceites e recusas) por responsável, a partir do histórico ===
+  {"decisoes":10,"recusas":5,"responsavel":"Helena Coutinho Prado"}
+  (1 linha(s))
+
+=== B3 - Serviços por setor econômico (combinações com mais de uma demanda) ===
+  {"total":6,"setor":"artesanato","servico":"formação"}
+  {"total":5,"setor":"agricultura","servico":"comunicação"}
+  {"total":5,"setor":"alimentação","servico":"apoio administrativo"}
+  {"total":5,"setor":"cultura","servico":"comercialização"}
+  {"total":5,"setor":"serviços","servico":"parceria"}
+  (5 linha(s))
+
+=== C1 - Organizações com ao menos uma demanda aceita (EXISTS) ===
+  {"organizacao":"Associação Artes da Região"}
+  {"organizacao":"Coletivo Cultura em Rede"}
+  {"organizacao":"Grupo Mãos da Baía"}
+  {"organizacao":"Rede de Produção Local"}
+  (4 linha(s))
+
+=== C2 - Solicitantes com mais demandas do que a média ===
+  {"demandas":2,"nome":"Ana Paula Ferreira","media":1.2}
+  {"demandas":2,"nome":"Carlos Eduardo Martins","media":1.2}
+  {"demandas":2,"nome":"Fernanda Alves Costa","media":1.2}
+  {"demandas":2,"nome":"Juliana Rocha Lima","media":1.2}
+  {"demandas":2,"nome":"Marcos Vinícius Souza","media":1.2}
+  (5 linha(s))
+
+=== C3 - Urgência alta em organizações de artesanato (IN) ===
+  {"nome":"Felipe Rezende Azevedo"}
+  {"nome":"Fernanda Alves Costa"}
+  (2 linha(s))
+
+=== Plano de execução: fila por situação usa o índice? ===
+  estágios: "stage":"FETCH" > "stage":"IXSCAN"
